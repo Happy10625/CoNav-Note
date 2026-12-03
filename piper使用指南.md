@@ -6,7 +6,7 @@
 
 1. 重启go记得关闭夹爪！！！
 
-2. 在插拔can线后
+2. 在插拔can线后在go上位机
 
    ```bash
    sudo ip link set can0 type can bitrate 1000000 && sudo ip link set can0 up
@@ -65,6 +65,8 @@ bash scripts/piper_return_zero.sh --help
 # 退出0且动作列表包含 `zero`然后执行回零
 bash scripts/piper_return_zero.sh
 ```
+
+## 不要轻易开视教，否则需要重启go
 
 ### 使用SDK返回CAN模式：(退出视教返回给代码控制)
 

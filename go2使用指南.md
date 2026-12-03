@@ -8,12 +8,14 @@
 
 由于增加了拓展坞来接机械臂，拓展坞上有一个网口，因此网卡增加，IP绑定改变。
 
-| 设备       | 物理网口    | 接口                     | 固定 IP                                |
-| ---------- | ----------- | ------------------------ | -------------------------------------- |
-| Go2 上位机 | 拓展坞 RJ45 | USB 网卡，当前为 `eth0`  | `192.168.123.18/24`                    |
-| Go2 上位机 | 机身 RJ45   | PCIe 网卡，当前为 `eth1` | `192.168.1.100/24`                     |
-| 笔记本     | RJ45        | `enp4s0`                 | `192.168.123.222/24`                   |
-| 笔记本     | 同一 RJ45   | `enp4s0`                 | `192.168.1.222/32`（为了免与wifi冲突） |
+因为默认接机身，所以让192.168.123.18<span style="color:red">回到</span>机身的网口。12.2测试通过。
+
+| 设备       | 物理网口    | 接口                     | MAC               | 固定 IP                                |
+| ---------- | ----------- | ------------------------ | ----------------- | -------------------------------------- |
+| Go2 上位机 | 拓展坞 RJ45 | USB 网卡，当前为 `eth0`  | 6c:1f:f7:d2:ff:61 | `192.168.1.100/24`                     |
+| Go2 上位机 | 机身 RJ45   | PCIe 网卡，当前为 `eth1` | 3c:6d:66:b2:a3:25 | `192.168.123.18/24`                    |
+| 笔记本     | RJ45        | `enp4s0`                 | C4:EF:BB:30:72:B7 | `192.168.123.222/24`                   |
+| 笔记本     | 同一 RJ45   | `enp4s0`                 | C4:EF:BB:30:72:B7 | `192.168.1.222/32`（为了免与wifi冲突） |
 
 将IP与MAC地址绑定如下。设置了能连接两个IP的ssh,  使用命令`ssh unitree-go`
 
@@ -28,14 +30,14 @@ Host unitree-go
     ProxyCommand sh -c 'if nc -z -w 2 192.168.123.18 22; then exec nc 192.168.123.18 22; else exec nc 192.168.1.100 22; fi'
 ```
 
-| 配置项目       | Wired connection 1  | Wired connection 2  |
-| -------------- | ------------------- | ------------------- |
-| MAC            | `6c:1f:f7:d2:ff:61` | `3c:6d:66:b2:a3:25` |
-| interface-name | 空                  | 空                  |
-| ipv4.method    | manual              | manual              |
-| ipv4.addresses | `192.168.123.18/24` | `192.168.1.100/24`  |
-| ipv4.gateway   | 无                  | `192.168.1.1`       |
-| autoconnect    | yes                 | yes                 |
+| 配置项目       | Wired connection 1 | Wired connection 2 |
+| -------------- | ------------------ | ------------------ |
+| MAC            | 6c:1f:f7:d2:ff:61  | 3c:6d:66:b2:a3:25  |
+| interface-name | 空                 | 空                 |
+| ipv4.method    | manual             | manual             |
+| ipv4.addresses | 192.168.1.100/24   | 192.168.123.18/24  |
+| ipv4.gateway   | 192.168.1.1        | 无                 |
+| autoconnect    | yes                | yes                |
 
 Go2 上位机里已经有现成的 XT16 驱动和相机驱动。
 
@@ -209,3 +211,48 @@ Frame：body_imu
 
 ## 关于笔记本与上位机的时钟对齐
 
+<span style="color:red">直接</span>使用下面的脚本同步
+
+```txt
+cd /home/isee-pst/unitree_ros2/VLM_Nav
+./scripts/go2_sync_clock.sh
+```
+
+### 1. 控制电脑终端：让 chrony 服务两组有线地址
+
+```
+printf '%s\n' \
+  'binddevice enp4s0' \
+  'allow 192.168.123.18' \
+  'allow 192.168.1.100' \
+  'local stratum 10' |
+  sudo tee /etc/chrony/conf.d/go2-lan.conf >/dev/null &&
+  sudo chronyd -p >/dev/null &&
+  sudo systemctl restart chrony &&
+  systemctl is-active chrony
+```
+
+看到 `active` 再继续。这会让 chrony 绑定两组地址共用的 `enp4s0`，并允许两个指定的 Go2 地址取时。若命令报错，先保留报错，停在这一步。
+
+### 2. Go2 机载终端：配置两个时间源并开始同步
+
+如果已在 Go2 的 SSH 终端，直接执行下面的配置命令。否则，从控制电脑运行 `ssh unitree-go` 登录。这个现有别名已实测会在旧地址不可达时连接 `192.168.1.100`。
+
+```
+printf '[Time]\nNTP=192.168.1.222 192.168.123.222\n' |
+  sudo tee /etc/systemd/timesyncd.conf.d/go2-lab.conf >/dev/null &&
+  sudo systemctl restart systemd-timesyncd
+```
+
+当前链路的 `192.168.1.222` 排在首位。以后切回 `192.168.123.18` 时，机载服务也可以尝试 `192.168.123.222`。
+
+### 3. 在同一 Go2 终端验证
+
+```
+timedatectl show -p NTPSynchronized --value
+timedatectl timesync-status
+```
+
+**本次成功判据**：第一条输出 `yes`，第二条显示 `Server: 192.168.1.222` 且 `Packet count` 大于 0。刚重启时可等十几秒再查。成功后可以关闭终端，两个系统服务会继续运行。
+
+如果服务器已变成 `192.168.1.222` 但仍持续超时，在**控制电脑**运行 `sudo chronyc -n clients`，查看是否收到来自 `192.168.1.100` 的 NTP 请求。当前链路的同步结果，以及旧链路切换后的实际取时，均待验证。
