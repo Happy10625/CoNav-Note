@@ -1,5 +1,20 @@
 # go2使用指南
 
+## 基础脚本
+
+```bash
+cd /home/isee-pst/unitree_ros2/VLM_Nav
+```
+
+然后执行下面的来进行操作，也可用遥控器。
+
+| 动作         | 命令                                |
+| ------------ | ----------------------------------- |
+| 趴下         | bash scripts/go2_posture.sh down    |
+| 站起         | bash scripts/go2_posture.sh stand   |
+| 关节锁定     | bash scripts/go2_posture.sh lock    |
+| 恢复平衡站立 | bash scripts/go2_posture.sh balance |
+
 ## 关于上位机等原始配置
 
 上位机 Python `3.8.10`、架构 `aarch64`，安装目录 `/opt/ros` 中有 `foxy`、`noetic`，选择foxy
@@ -207,7 +222,12 @@ Frame：body_imu
 
 + 如果出现丢包，检查是否开启了检查节点。如果开了太多检查节点，会导致depth与rgb丢包，关掉就好了。
 
+- 相机出现RGB收不到的情况下，使用下面的原生SDK开流恢复
 
+```bash
+cd /home/isee-pst/unitree_ros2/VLM_Nav
+bash scripts/piper_camera_recover.sh
+```
 
 ## 关于笔记本与上位机的时钟对齐
 
