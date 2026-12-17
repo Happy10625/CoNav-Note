@@ -201,9 +201,9 @@ Frame：body_imu
 
 + 启动 ROS 相机驱动：
 
-```
-  ssh unitree-go
-
+```bash
+  ssh unitree-go 
+  
   source /opt/ros/foxy/setup.bash
   source ~/ros2_ws/install/setup.bash
   export ROS_DOMAIN_ID=0
@@ -212,20 +212,31 @@ Frame：body_imu
   mkdir -p "$ROS_LOG_DIR"
 
   ros2 launch realsense2_camera rs_launch.py \
-    depth_module.depth_profile:=640x480x15 \
-    rgb_camera.color_profile:=640x480x15 \
+    depth_module.depth_profile:=640x480x6 \
+    rgb_camera.color_profile:=640x480x6 \
     enable_sync:=true \
     align_depth.enable:=true
 ```
 
   保持这个终端运行。正常情况下频率约15hz.
 
-+ 如果出现丢包，检查是否开启了检查节点。如果开了太多检查节点，会导致depth与rgb丢包，关掉就好了。
-
-- 相机出现RGB收不到的情况下，使用下面的原生SDK开流恢复
+- 在微调中开启相机驱动测试方法
 
 ```bash
 cd /home/isee-pst/unitree_ros2/VLM_Nav
+bash scripts/go2_camera_ssh.sh --fine-move
+```
+
++ 如果出现丢包，检查是否开启了检查节点。如果开了太多检查节点，会导致depth与rgb丢包，关掉就好了。
+
+- 相机出现RGB收不到的情况下，使用下面的原生SDK开流恢复，冷启动包括了这个流程。
+
+```bash
+cd /home/isee-pst/unitree_ros2/VLM_Nav
+# 冷启动
+bash scripts/piper_camera_recover.sh --cold-start
+
+# 恢复
 bash scripts/piper_camera_recover.sh
 ```
 
